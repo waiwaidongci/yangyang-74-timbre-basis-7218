@@ -1,0 +1,92 @@
+name: yangyang-74-timbre-basis
+
+x-app: &app
+  image: yangyang-74-timbre-basis:local
+  build: ./backend
+  environment:
+    PROJECT: yangyang-74-timbre-basis
+    DATABASE_URL: 'mysql+pymysql://desk:${DB_PASSWORD:-desk-local}@db/desk'
+    REDIS_URL: redis://redis:6379/0
+    JWT_SECRET: ${JWT_SECRET:-yangyang-74-timbre-basis-local-development-secret}
+    SEED_DEMO: ${SEED_DEMO:-true}
+    OPENBLAS_NUM_THREADS: "1"
+    OMP_NUM_THREADS: "1"
+
+services:
+  gateway:
+    image: nginx:1.27-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-yangyang-74-timbre-basis}-gateway
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-18243}:8080"
+    volumes:
+      - ./gateway/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/api/health]
+      interval: 2s
+      timeout: 4s
+      retries: 50
+  backend:
+    <<: *app
+    container_name: ${COMPOSE_PROJECT_NAME:-yangyang-74-timbre-basis}-backend
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-19243}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
+      interval: 2s
+      timeout: 4s
+      retries: 50
+  worker:
+    <<: *app
+    container_name: ${COMPOSE_PROJECT_NAME:-yangyang-74-timbre-basis}-worker
+    command: [python, -m, src.worker]
+    depends_on:
+      backend:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -m, src.worker, health]
+      interval: 2s
+      timeout: 4s
+      retries: 50
+  db:
+    image: mysql:8.0
+    container_name: ${COMPOSE_PROJECT_NAME:-yangyang-74-timbre-basis}-db
+    environment:
+      MYSQL_DATABASE: desk
+      MYSQL_USER: desk
+      MYSQL_PASSWORD: ${DB_PASSWORD:-desk-local}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    ports:
+      - "127.0.0.1:${DB_PORT:-17743}:3306"
+    volumes:
+      - database:/var/lib/mysql
+    healthcheck:
+      test: [CMD-SHELL, 'mysql -h 127.0.0.1 -u desk -p"$$MYSQL_PASSWORD" -D desk -Nse "SELECT 1"']
+      interval: 2s
+      timeout: 4s
+      retries: 50
+  redis:
+    image: redis:7-alpine
+    container_name: ${COMPOSE_PROJECT_NAME:-yangyang-74-timbre-basis}-redis
+    volumes:
+      - broker:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+
+volumes:
+  database:
+  broker:
