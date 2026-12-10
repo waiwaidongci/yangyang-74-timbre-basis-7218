@@ -43,3 +43,22 @@ class ReleaseInput(Input):
         if len(set(values)) != len(values):
             raise ValueError('交接动作有重复')
         return values
+
+
+class ClaimInput(Input):
+    recipient: str = Field(default='录音棚执行组', min_length=2, max_length=100)
+    claim_key: str | None = Field(default=None, min_length=1, max_length=100)
+    actions: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator('actions')
+    @classmethod
+    def unique_actions(cls, values):
+        if len(set(values)) != len(values):
+            raise ValueError('交接动作有重复')
+        return values
+
+
+class BatchInput(Input):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    rows: list[Observation] = Field(min_length=1, max_length=5000)
+    settings: dict = Field(default_factory=dict)

@@ -1,10 +1,9 @@
 from fastapi import APIRouter, Depends, Response
 
 from src.constants.enums import Role, RunStatus
-from src.controllers.views import release_view
 from src.models.base import Session
 from src.schemas.requests import ReleaseInput
-from src.services import releases, runs
+from src.services import handovers, releases, runs
 from src.services.auth import current_user, roles
 from src.services.errors import BusinessError
 from src.utils.content import csv_rows
@@ -29,15 +28,19 @@ def export(run_id: int, user=Depends(current_user)):
 
 @router.put('/{run_id}/release')
 def publish(run_id: int, body: ReleaseInput, user=Depends(roles(Role.SUPERVISOR))):
-    with Session.begin() as db:
-        return release_view(releases.publish(db, run_id, body, user['sub']))
+    with Session() as probe:
+        session_name = handovers.session_name_for_run(probe, run_id)
+    with handovers.session_transaction(session_name) as db:
+        release = releases.publish(db, run_id, body, user['sub'])
+        return handovers.release_dispatch_view(db, release)
 
 
 @router.get('/{run_id}/release')
 def manifest(run_id: int, user=Depends(current_user)):
     with Session() as db:
         runs.get_visible(db, run_id, user['role'])
-        return release_view(releases.lookup(db, run_id))
+        release = releases.lookup(db, run_id)
+        return handovers.release_dispatch_view(db, release)
 
 
 @router.get('/{run_id}/release.csv')

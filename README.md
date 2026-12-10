@@ -37,4 +37,17 @@ docker compose exec -T backend python -m scripts.seed_demo
 
 本地开发可在 `backend/` 创建虚拟环境、安装 `requirements.txt`，设置指向已有数据库和 Redis 的 `DATABASE_URL`、`REDIS_URL`、`JWT_SECRET`，分别运行 `uvicorn src.main:app --reload` 和 `python -m src.worker`。初次启动由 ORM 建表。业务算法与种子在 `src/domain/`，权限与计算状态枚举在 `src/constants/enums.py`，请求验证在 `src/schemas/` 和 `src/services/validation.py`。路由按数据版本、计算、复核及交接分组。
 
+## 棚次版本与交接单领取
+
+同名 `datasets.name` 的各版数据属于同一棚次；内容按规范化 JSON 的 SHA-256 去重，晚到补测以新版本导入，只改有差异的记录键。
+
+- `GET /api/sessions` 与 `GET /api/sessions/{name}`：棚次版本谱系、每版计算/复核/交接状态，以及相邻版本按 `key` 对齐的差异键。
+- `POST /api/runs/{run_id}/handover-claims`（兼容别名 `POST /api/runs/{run_id}/release/claim`、`POST /api/releases/{release_id}/claim`，可带 `Idempotency-Key` 或 body 的 `claim_key`）：录音棚领取第一张交接单。返回体与 `snapshot` 固化领单瞬间的版本戳（`version`：`dataset_id/name/sha256`）、全部补录条目、争议键与每条 `dispatch_state`。
+- 与更新版本存在差异的补录键标记为 `withheld`（`dispatched=false`），即“有争议的那条先不派工”；其余条目为 `dispatch`，见 `snapshot.dispatch_keys`/`first_wave_keys`。`GET /api/handovers/{id}/csv` 下载清单，`?wave=first` 只导出首波派工条目；`GET /api/handovers/{id}`、`GET /api/runs/{run_id}/handover` 用于重试取回。
+- 一个计算单至多开出一张交接单（`run_id` 唯一）。重复领取/重试一律返回同一行与同一份快照，不随新版签字改换内容；工时按领单时实际快照核。
+- 签字边界：同一棚次的更新版本一旦有 `approved` 复核提交生效，旧计算单再领取第一张交接单（含既有 `PUT /api/runs/{id}/release` 入口）返回 `409 code=old_run_superseded_by_signed_session_version`；签字前已领到的单子不受影响。复核签字与领单临界区按棚次加进程锁与数据库行锁串行化。
+- 现场批算口径：每批 128 条演示参考 + 2400 条候选，设备单位缩放（×1000、×10⁻⁶、×10⁻⁹ 等整体频带倍率）不影响归一化后的比例判定；`python -m scripts.batch_load_check` 复跑负载并断言单批 ≤300ms。也可 `POST /api/batches/analyze` 同步算一批，响应带 `elapsed_ms`。
+
+本地无 Redis/MySQL 时，可设 `REDIS_URL=memory://` 使用进程内替身，并以 `DATABASE_URL=sqlite:///./desk.db` 运行；`JWT_SECRET` 缺省为仅用于本地演示的开发密钥。
+
 许可协议见 [LICENSE](LICENSE)。

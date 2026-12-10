@@ -3,7 +3,7 @@ from collections import Counter
 from .calibration import calibrate
 from .spec import SETTINGS
 from .spectra import split_takes
-from .triage import assess_take, rank_recaptures
+from .triage import assess_batch, rank_recaptures
 
 
 def compute(rows: list[dict], settings: dict) -> dict:
@@ -16,9 +16,7 @@ def compute(rows: list[dict], settings: dict) -> dict:
         register: calibrate(takes, int(raw_count), params["residual_multiplier"])
         for register, takes in sorted(references.items())
     }
-    items = [
-        assess_take(take, models.get(take.register), params["noise_fraction"]) for take in candidates
-    ]
+    items = assess_batch(candidates, models, params["noise_fraction"])
     rank_recaptures(items)
     return {
         "metrics": {

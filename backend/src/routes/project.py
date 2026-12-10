@@ -14,8 +14,13 @@ router = APIRouter(prefix='/api', tags=['服务与算法'])
 def health():
     with Session() as db:
         db.execute(text('SELECT 1'))
-    redis.ping()
-    return {'status': 'ok', 'project': PROJECT}
+    redis_state = 'ok'
+    try:
+        redis.ping()
+    except Exception:
+        # 关系库是业务权威；Redis 仅用于排队唤醒与限流，缺失时不应拖垮健康检查。
+        redis_state = 'unavailable'
+    return {'status': 'ok', 'project': PROJECT, 'redis': redis_state}
 
 
 @router.get('/project')

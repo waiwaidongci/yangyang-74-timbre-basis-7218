@@ -18,7 +18,7 @@ def checked_values(key, values):
                 raise BusinessError(f'{key} 的 {field} 需要 1–200 字符的文本')
             cleaned[field] = value.strip()
             continue
-        if type(value) not in (int, float) or abs(value) > 1e12 or not math.isfinite(value):
+        if type(value) not in (int, float) or abs(value) > 1e18 or not math.isfinite(value):
             raise BusinessError(f'{key} 的 {field} 需要有限数值')
         if kind in ('nonnegative', 'count') and value < 0:
             raise BusinessError(f'{key} 的 {field} 必须非负')

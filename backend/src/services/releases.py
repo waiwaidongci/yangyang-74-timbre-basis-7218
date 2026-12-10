@@ -5,6 +5,7 @@ from src.domain.spec import ACTIONS
 from src.models.releases import Release
 from src.models.reviews import Review
 from src.models.runs import Run
+from src.services import handovers
 from src.services.audit import record
 from src.services.errors import BusinessError
 
@@ -25,6 +26,8 @@ def publish(db, run_id, body, actor):
         if (existing.recipient, existing.actions, existing.by) == (body.recipient, actions, actor):
             return existing
         raise BusinessError('计算单已有交接记录', 409)
+    # 签字生效为界：同一棚次的新版一旦签字，旧计算单不得再开第一张交接单。
+    handovers.assert_legacy_release_allowed(db, run)
     release = Release(run_id=run_id, recipient=body.recipient, by=actor, actions=actions)
     db.add(release)
     db.flush()
